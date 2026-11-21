@@ -8,6 +8,7 @@ import '../models/student.dart';
 import '../models/absensi_info.dart';
 import '../services/student_service.dart';
 import '../services/absensi_service.dart';
+import '../services/storage_service.dart';
 
 class CampusGoHomePage extends StatefulWidget {
   const CampusGoHomePage({super.key});
@@ -21,21 +22,24 @@ class _CampusGoHomePageState extends State<CampusGoHomePage> {
   final String _nim = '411231085';
   final String _name = 'Rhio Isma Rizky Aziz';
 
-  int _counter = 0;
+int _counter = 0;
   late Future<List<Student>> studentsFuture;
   late Future<AbsensiInfo> absensiFuture;
 
   @override
   void initState() {
     super.initState();
+    // Membaca data saat halaman pertama kali dibuka
     studentsFuture = StudentService.loadStudents();
     absensiFuture = AbsensiService.fetchAbsensiInfo();
+    _loadSavedCounter();
   }
 
-  void _incrementCounter() {
+  Future<void> _incrementCounter() async {
     setState(() {
       _counter++;
     });
+    await StorageService.saveTotalAktivitas(_counter);
   }
 
   // Reload data dari Network API
@@ -63,6 +67,23 @@ class _CampusGoHomePageState extends State<CampusGoHomePage> {
         ),
       ),
     );
+  }
+
+  // Mengambil data dari StorageService secara asynchronous
+  Future<void> _loadSavedCounter() async {
+    final savedCounter = await StorageService.getTotalAktivitas();
+    if (!mounted) return;
+    setState(() {
+      _counter = savedCounter;
+    });
+  }
+
+   // Mereset counter di UI dan menghapusnya dari Local Storage
+  Future<void> _resetCounter() async {
+    await StorageService.resetTotalAktivitas();
+    setState(() {
+      _counter = 0;
+    });
   }
 
   @override
@@ -148,6 +169,17 @@ Widget build(BuildContext context) {
                     const SnackBar(
                       content: Text('Aktivitas Berhasil Dimulai!'),
                     ),
+                  );
+                },
+              ),
+              CampusButton(
+                label: 'Reset Aktivitas',
+                icon: Icons.refresh,
+                type: CampusButtonType.tertiary,
+                onPressed: () {
+                  _resetCounter();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Data Aktivitas Direset!')),
                   );
                 },
               ),
