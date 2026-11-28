@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 import './pages/home_page.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-void main() {
+Future<void> main() async {
+  await Supabase.initialize(
+    url: 'https://uhwwxslpinxibqmkzkvv.supabase.co',
+    publishableKey: 'sb_publishable_E-V8Pad0U_-s79tTIzbwBw_FGEaU6jF',
+  );
   runApp(const CampusGoApp());
 }
 
@@ -17,3 +22,4 @@ class CampusGoApp extends StatelessWidget {
     );
   }
 }
+
