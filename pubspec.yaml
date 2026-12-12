@@ -37,6 +37,10 @@ dependencies:
   http: ^1.2.0 # Tambahkan package ini untuk HTTP request
   shared_preferences: ^2.3.0 # Package untuk Local Async Storage
   supabase_flutter: ^2.18.3
+  geolocator: ^14.2.0
+  flutter_map: ^8.4.0
+  latlong2: ^0.10.1
+  
 
 dev_dependencies:
   flutter_test:
