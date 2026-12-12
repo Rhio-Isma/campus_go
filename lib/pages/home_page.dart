@@ -1,39 +1,55 @@
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
+
+
 import '../models/absensi_info.dart';
 import '../models/activity_model.dart';
 import '../models/student.dart';
 import '../services/absensi_service.dart';
+import '../services/location_service.dart';
 import '../services/storage_service.dart';
 import '../services/student_service.dart';
 import '../services/supabase_service.dart';
-import '../services/location_service.dart';
 import '../widgets/absensi_info_card.dart';
 import '../widgets/custom_button.dart';
 import '../widgets/student_info_card.dart';
+import 'campus_map_page.dart';
 import 'detail_data.dart';
-import 'campus_map_page.dart'; 
+
+
 class CampusGoHomePage extends StatefulWidget {
   const CampusGoHomePage({super.key});
+
+
   @override
   State<CampusGoHomePage> createState() => _CampusGoHomePageState();
 }
+
+
 class _CampusGoHomePageState extends State<CampusGoHomePage> {
   late Future<List<Student>> studentsFuture;
   late Future<AbsensiInfo> absensiFuture;
+
+
   // State untuk daftar aktivitas lokal & status sinkronisasi
   List<ActivityModel> _activities = [];
   bool _isSyncing = false;
+
+
   @override
   void initState() {
     super.initState();
     _loadAllData();
     _loadLocalActivities();
   }
+
+
   void _loadAllData() {
     studentsFuture = StudentService.loadStudents();
     absensiFuture = AbsensiService.fetchAbsensiInfo();
   }
+
+
   // READ: Memuat data aktivitas dari Local AsyncStorage
   Future<void> _loadLocalActivities() async {
     final data = await StorageService.getActivities();
@@ -42,65 +58,133 @@ class _CampusGoHomePageState extends State<CampusGoHomePage> {
       _activities = data;
     });
   }
-  // CREATE & UPDATE: Dialog input aktivitas
+
+
+  // CREATE & UPDATE: Dialog input aktivitas + Geotagging GPS
   Future<void> _showActivityDialog({ActivityModel? existingActivity}) async {
     final TextEditingController controller = TextEditingController(
       text: existingActivity?.title ?? '',
     );
+    double? selectedLat = existingActivity?.latitude;
+    double? selectedLng = existingActivity?.longitude;
+    bool isFetchingLocation = false;
+
+
     await showDialog(
       context: context,
       builder: (context) {
-        return AlertDialog(
-          title: Text(
-            existingActivity == null ? 'Tambah Aktivitas' : 'Edit Aktivitas',
-          ),
-          content: TextField(
-            controller: controller,
-            autofocus: true,
-            decoration: const InputDecoration(
-              hintText: 'Contoh: Kumpulkan Tugas Pemrograman Mobile',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Batal'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                final text = controller.text.trim();
-                if (text.isEmpty) return;
-                if (existingActivity == null) {
-                  // Operasi CREATE ke Local Storage
-                  final newActivity = ActivityModel(
-                    id: DateTime.now().millisecondsSinceEpoch.toString(),
-                    title: text,
-                    createdAt: DateTime.now().toUtc().toIso8601String(),
-                  );
-                  await StorageService.addActivity(newActivity);
-                } else {
-                  // Operasi UPDATE ke Local Storage
-                  final updated = existingActivity.copyWith(title: text);
-                  await StorageService.updateActivity(updated);
-                }
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            Future<void> fetchGpsLocation() async {
+              setDialogState(() => isFetchingLocation = true);
+              try {
+                final pos = await LocationService.getCurrentPosition();
+                setDialogState(() {
+                  selectedLat = pos.latitude;
+                  selectedLng = pos.longitude;
+                });
+              } catch (e) {
                 if (!context.mounted) return;
-                Navigator.pop(context);
-                await _loadLocalActivities();
-              },
-              child: const Text('Simpan'),
-            ),
-          ],
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('$e')),
+                );
+              } finally {
+                setDialogState(() => isFetchingLocation = false);
+              }
+            }
+
+
+            return AlertDialog(
+              title: Text(
+                existingActivity == null ? 'Tambah Aktivitas' : 'Edit Aktivitas',
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: controller,
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      hintText: 'Contoh: Kumpulkan Tugas Pemrograman Mobile',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: isFetchingLocation ? null : fetchGpsLocation,
+                      icon: isFetchingLocation
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.my_location, size: 18),
+                      label: Text(
+                        selectedLat != null && selectedLng != null
+                            ? 'GPS: ${selectedLat!.toStringAsFixed(4)}, ${selectedLng!.toStringAsFixed(4)}'
+                            : 'Ambil Lokasi GPS Saat Ini',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Batal'),
+                ),
+                ElevatedButton(
+                  onPressed: () async {
+                    final text = controller.text.trim();
+                    if (text.isEmpty) return;
+
+
+                    if (existingActivity == null) {
+                      // Operasi CREATE ke Local Storage
+                      final newActivity = ActivityModel(
+                        id: DateTime.now().millisecondsSinceEpoch.toString(),
+                        title: text,
+                        createdAt: DateTime.now().toUtc().toIso8601String(),
+                        latitude: selectedLat,
+                        longitude: selectedLng,
+                      );
+                      await StorageService.addActivity(newActivity);
+                    } else {
+                      // Operasi UPDATE ke Local Storage
+                      final updated = existingActivity.copyWith(
+                        title: text,
+                        latitude: selectedLat,
+                        longitude: selectedLng,
+                      );
+                      await StorageService.updateActivity(updated);
+                    }
+
+
+                    if (!context.mounted) return;
+                    Navigator.pop(context);
+                    await _loadLocalActivities();
+                  },
+                  child: const Text('Simpan'),
+                ),
+              ],
+            );
+          },
         );
       },
     );
   }
+
+
   // UPDATE STATUS SELESAI (CHECKBOX)
   Future<void> _toggleComplete(ActivityModel activity) async {
     final updated = activity.copyWith(isCompleted: !activity.isCompleted);
     await StorageService.updateActivity(updated);
     await _loadLocalActivities();
   }
+
+
   // DELETE AKTIVITAS DARI LOKAL
   Future<void> _deleteActivity(String id) async {
     await StorageService.deleteActivity(id);
@@ -110,11 +194,15 @@ class _CampusGoHomePageState extends State<CampusGoHomePage> {
       const SnackBar(content: Text('Aktivitas dihapus dari penyimpanan lokal')),
     );
   }
+
+
   // SYNC: Menyinkronkan Local AsyncStorage <-> Supabase
   Future<void> _syncWithSupabase() async {
     setState(() {
       _isSyncing = true;
     });
+
+
     try {
       final syncedList = await SupabaseService.syncActivities();
       if (!mounted) return;
@@ -143,19 +231,27 @@ class _CampusGoHomePageState extends State<CampusGoHomePage> {
       }
     }
   }
+
+
   void reloadStudents() {
     setState(() {
       studentsFuture = StudentService.loadStudents();
     });
   }
+
+
   void reloadAbsensi() {
     setState(() {
       absensiFuture = AbsensiService.fetchAbsensiInfo();
     });
   }
+
+
   void _navigateToDetail() {
     const String nim = '1234567890';
     const String name = 'John Doe';
+
+
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -163,10 +259,14 @@ class _CampusGoHomePageState extends State<CampusGoHomePage> {
       ),
     );
   }
+
+
   @override
   Widget build(BuildContext context) {
     final int unsyncedCount =
         _activities.where((item) => !item.isSynced).length;
+
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('CampusGo'),
@@ -195,6 +295,8 @@ class _CampusGoHomePageState extends State<CampusGoHomePage> {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
           }
+
+
           if (snapshot.hasError) {
             return Center(
               child: Padding(
@@ -202,20 +304,28 @@ class _CampusGoHomePageState extends State<CampusGoHomePage> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.error_outline, size: 56, color: Colors.red),
+                    const Icon(
+                      Icons.error_outline,
+                      size: 56,
+                      color: Colors.red,
+                    ),
                     const SizedBox(height: 12),
                     const Text(
                       'Gagal membaca data mahasiswa.',
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 16),
-                    CampusButton(label: 'Coba Lagi', onPressed: reloadStudents),
+                    CustomButton(label: 'Coba Lagi', onPressed: reloadStudents),
                   ],
                 ),
               ),
             );
           }
+
+
           final students = snapshot.data ?? <Student>[];
+
+
           return SingleChildScrollView(
             padding: const EdgeInsets.symmetric(vertical: 16),
             child: Column(
@@ -228,32 +338,52 @@ class _CampusGoHomePageState extends State<CampusGoHomePage> {
                 ),
                 const Text('Mobile Academic Information System'),
                 const SizedBox(height: 16),
+
+
                 // TOMBOL AKSI UTAMA
-                CampusButton(
+                CustomButton(
                   label: 'Tambah Aktivitas Baru',
                   icon: Icons.add_task,
-                  type: CampusButtonType.primary,
+                  type: CustomButtonType.primary,
                   onPressed: () => _showActivityDialog(),
                 ),
                 const SizedBox(height: 10),
-                CampusButton(
+                CustomButton(
                   label: _isSyncing
                       ? 'Menyinkronkan...'
                       : 'Sync Cloud ($unsyncedCount Belum Sync)',
                   icon: Icons.cloud_upload,
-                  type: CampusButtonType.secondary,
+                  type: CustomButtonType.secondary,
                   onPressed: _isSyncing ? () {} : _syncWithSupabase,
                 ),
                 const SizedBox(height: 10),
-                CampusButton(
+                CustomButton(
+                  label: 'Buka Peta Lokasi Kampus',
+                  icon: Icons.map,
+                  type: CustomButtonType.secondary,
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => CampusMapPage(
+                          activities: _activities,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 10),
+                CustomButton(
                   label: 'Lihat Jadwal',
                   icon: Icons.calendar_today,
-                  type: CampusButtonType.tertiary,
+                  type: CustomButtonType.tertiary,
                   onPressed: _navigateToDetail,
                 ),
                 const SizedBox(height: 20),
+
+
                 // ==========================================
-                // SECTION 1: CRUD AKTIVITAS (ASYNCSTORAGE + SUPABASE)
+                // SECTION 1: CRUD AKTIVITAS (ASYNCSTORAGE + SUPABASE + GPS)
                 // ==========================================
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -275,6 +405,8 @@ class _CampusGoHomePageState extends State<CampusGoHomePage> {
                   ),
                 ),
                 const SizedBox(height: 8),
+
+
                 if (_activities.isEmpty)
                   const Padding(
                     padding: EdgeInsets.all(16),
@@ -308,24 +440,62 @@ class _CampusGoHomePageState extends State<CampusGoHomePage> {
                                   : null,
                             ),
                           ),
-                          subtitle: Row(
+                          subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(
-                                activity.isSynced
-                                    ? Icons.cloud_done
-                                    : Icons.cloud_off,
-                                size: 14,
-                                color: activity.isSynced
-                                    ? Colors.green
-                                    : Colors.orange,
+                              Row(
+                                children: [
+                                  Icon(
+                                    activity.isSynced
+                                        ? Icons.cloud_done
+                                        : Icons.cloud_off,
+                                    size: 14,
+                                    color: activity.isSynced
+                                        ? Colors.green
+                                        : Colors.orange,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    activity.isSynced
+                                        ? 'Tersinkron ke Supabase'
+                                        : 'Lokal (Belum Sync)',
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: 4),
-                              Text(
-                                activity.isSynced
-                                    ? 'Tersinkron ke Supabase'
-                                    : 'Lokal (Belum Sync)',
-                                style: const TextStyle(fontSize: 12),
-                              ),
+                              if (activity.latitude != null &&
+                                  activity.longitude != null)
+                                GestureDetector(
+                                  onTap: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (context) => CampusMapPage(
+                                          activities: _activities,
+                                          focusLocation: LatLng(
+                                            activity.latitude!,
+                                            activity.longitude!,
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text(
+                                      LocationService.isWithinCampusArea(
+                                              activity.latitude!,
+                                              activity.longitude!)
+                                          ? '📍 Di Area Kampus (Lihat Peta)'
+                                          : '📍 Di Luar Kampus (Lihat Peta)',
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        color: Colors.blue,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                             ],
                           ),
                           trailing: Row(
@@ -351,7 +521,11 @@ class _CampusGoHomePageState extends State<CampusGoHomePage> {
                       );
                     },
                   ),
+
+
                 const Divider(height: 32),
+
+
                 // ==========================================
                 // SECTION 2: DAFTAR MAHASISWA (LOKAL JSON)
                 // ==========================================
@@ -385,7 +559,11 @@ class _CampusGoHomePageState extends State<CampusGoHomePage> {
                     );
                   },
                 ),
+
+
                 const SizedBox(height: 12),
+
+
                 // ==========================================
                 // SECTION 3: REST API GET (ABSENSI INFO)
                 // ==========================================
@@ -398,6 +576,8 @@ class _CampusGoHomePageState extends State<CampusGoHomePage> {
                         child: Center(child: CircularProgressIndicator()),
                       );
                     }
+
+
                     if (snapshot.hasError) {
                       return Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -412,7 +592,7 @@ class _CampusGoHomePageState extends State<CampusGoHomePage> {
                               textAlign: TextAlign.center,
                             ),
                             const SizedBox(height: 6),
-                            CampusButton(
+                            CustomButton(
                               label: 'Coba Lagi Absensi',
                               onPressed: reloadAbsensi,
                             ),
@@ -420,9 +600,13 @@ class _CampusGoHomePageState extends State<CampusGoHomePage> {
                         ),
                       );
                     }
+
+
                     if (snapshot.hasData) {
                       return AbsensiInfoCard(info: snapshot.data!);
                     }
+
+
                     return const SizedBox.shrink();
                   },
                 ),

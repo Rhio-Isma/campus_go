@@ -2,19 +2,19 @@
 import 'package:flutter/material.dart';
 
 // Enum untuk menentukan tipe/hirarki tombol
-enum CampusButtonType { primary, secondary, tertiary }
+enum CustomButtonType { primary, secondary, tertiary }
 
-class CampusButton extends StatelessWidget {
+class CustomButton extends StatelessWidget {
   final String label;
   final VoidCallback onPressed;
-  final CampusButtonType type;
+  final CustomButtonType type;
   final IconData? icon;
 
-  const CampusButton({
+  const CustomButton({
     super.key,
     required this.label,
     required this.onPressed,
-    this.type = CampusButtonType.primary,
+    this.type = CustomButtonType.primary,
     this.icon,
   });
 
@@ -38,7 +38,7 @@ class CampusButton extends StatelessWidget {
 
     // Render jenis tombol berdasarkan tipe
     switch (type) {
-      case CampusButtonType.primary:
+      case CustomButtonType.primary:
         return ElevatedButton(
           onPressed: onPressed,
           style: ElevatedButton.styleFrom(
@@ -52,7 +52,7 @@ class CampusButton extends StatelessWidget {
           child: buttonContent,
         );
 
-      case CampusButtonType.secondary:
+      case CustomButtonType.secondary:
         return OutlinedButton(
           onPressed: onPressed,
           style: OutlinedButton.styleFrom(
@@ -66,7 +66,7 @@ class CampusButton extends StatelessWidget {
           child: buttonContent,
         );
 
-      case CampusButtonType.tertiary:
+      case CustomButtonType.tertiary:
         return TextButton(
           onPressed: onPressed,
           style: TextButton.styleFrom(
