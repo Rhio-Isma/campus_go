@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
 import '../models/absensi_info.dart';
 import '../models/activity_model.dart';
 import '../models/student.dart';
@@ -6,10 +7,12 @@ import '../services/absensi_service.dart';
 import '../services/storage_service.dart';
 import '../services/student_service.dart';
 import '../services/supabase_service.dart';
+import '../services/location_service.dart';
 import '../widgets/absensi_info_card.dart';
 import '../widgets/custom_button.dart';
 import '../widgets/student_info_card.dart';
 import 'detail_data.dart';
+import 'campus_map_page.dart'; 
 class CampusGoHomePage extends StatefulWidget {
   const CampusGoHomePage({super.key});
   @override
